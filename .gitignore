@@ -1,0 +1,121 @@
+# LanFlow .gitignore
+#
+# 铁律：用户的节点配置、订阅链接、密钥绝不能进仓库。
+# 检查规则：每次提交前跑 scripts/check-no-secrets.sh；
+# 两个 GitHub Actions workflow 也会在构建前跑同一检查，不通过直接失败。
+# 误提交后只删文件不够——密钥一旦进过 git 历史就必须作废重换，
+# 并用 git filter-repo 清历史（不要用 git filter-branch）。
+
+# ---------- 通用 ----------
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.code-workspace
+
+# ---------- 构建产物 ----------
+# .NET（Windows 端）
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+publish/
+out/
+*.nupkg
+*.snupkg
+*.snk
+packages/
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.apks
+*.ap_
+*.dex
+*.class
+*.hprof
+captures/
+.externalNativeBuild/
+
+# Android 生成的原生库（构建时现产，不提交）
+# libv2ray.aar 由 CI 从 AndroidLibXrayLite 的 Release 下载；
+# hev 库由 android/compile-hevtun.sh 现编。
+android/libs/
+android/V2rayNG/app/libs/
+V2rayNG/app/libs/
+
+# Node / Electron（备用）
+node_modules/
+dist/
+
+# ---------- 本地配置与签名（绝不能提交） ----------
+# Android 签名
+*.jks
+*.keystore
+key.properties
+signing.properties
+**/keystore.properties
+
+# 密钥与证书
+*.pem
+*.key
+*.p12
+*.pfx
+*.asc
+*.gpg
+.env
+.env.*
+secrets/
+*secret*
+*credentials*
+id_rsa*
+id_ed25519*
+
+# ---------- 用户的节点配置 / 订阅（绝不能提交） ----------
+# v2rayN / v2rayNG 运行时产生的用户配置文件
+guiNConfig.json
+**/guiNConfig.json
+guiConfigs/
+# 订阅与节点导出：任何订阅文件、节点备份、合集配置
+config/
+configs/
+subscriptions/
+**/subscriptions/
+user-config/
+**/user-config/
+*.subscription
+**/*.subscription
+*subscribe*.txt
+**/*subscription*.json
+**/*subscription*.yaml
+**/*subscription*.yml
+**/*subscription*.txt
+nodes*.yaml
+nodes*.json
+**/servers.json
+**/nodes.json
+profiles/
+**/profiles/
+# 客户端导出的配置
+**/exported-config/
+# 单个节点链接文件
+*.vmess
+*.vless
+*.trojan
+*.ss
+*.hysteria2
+*.tuic
+# 运行时数据库（用户数据）
+*.db
+*.dat
