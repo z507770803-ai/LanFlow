@@ -226,3 +226,67 @@
    子模块并钉回上表 SHA）推源码第二段。推源码时不要 `git init`
    无关历史，先 clone 已有脚手架提交再接上。
 4. 源码推上去后看两个 workflow 首次跑绿，下载产物冒烟验证。
+
+---
+
+## 脚手架推送结果（2026-12-24 01:19–01:23 UTC，连接器 push）
+
+### 已推上仓库：8 / 10 个文件（逐个核实过）
+
+仓库 `z507770803-ai/LanFlow` 的 `main` 分支，根目录实测有
+`.gitignore`、`LICENSE`、`NOTICE.md`、`README.md`、`docs/`、
+`scripts/`；`docs/`、`scripts/` 下的文件都在。提交记录：
+
+| 提交 | 内容 | 时间（UTC） |
+|---|---|---|
+| `0c99f934` | `Initial commit`（一个空 `README.md`，见下） | 01:18:46 |
+| `847d72ae` | `README.md`（3917 字节） | 01:19:58 |
+| `b56efb63` | `LICENSE`（35149 字节） | 01:22:07 |
+| `c41f16a8` | `NOTICE.md`（2609 字节） | 01:22:12 |
+| `59205655` | `.gitignore`（2135 字节） | 01:22:17 |
+| `79258470` | `scripts/check-no-secrets.sh` | 01:22:22 |
+| `bfdae65e` | `docs/BUILD.md` | 01:22:35 |
+| `04de43c4` | `docs/REPO-SETUP.md` | 01:22:48 |
+| `9f2cd34c` | `docs/CI-PROGRESS.md`（本文件，推送前版本） | 01:22:54 |
+
+注意：`0c99f934` 那个空 `README.md` 的 `Initial commit` 不是我推的，
+是我 01:16 读到 409 空仓库之后、01:19 推之前出现的，作者是
+`z507770803-ai`（用户自己的账号），应是父代理或用户为初始化仓库建的。
+我的 `README.md` 更新是带 SHA 覆盖它的（`847d72ae`），内容是脚手架版。
+
+### 没推上去：两个 workflow 文件（`.github/workflows/`）
+
+- `windows.yml`、`android.yml` 都没进仓库，仓库里现在没有
+  `.github/` 目录。
+- 试过两条路，都返回 `403 Resource not accessible by integration`：
+  1. 连接器 `push-files`（10 个文件一起）：`POST /git/trees` 403；
+     只推两个 workflow 文件再试一次，同样在 `POST /git/trees` 403。
+     结论：这个 App 在这个仓库上调不通 Git Data API。
+  2. 连接器 `create_or_update_file`（逐个文件）：8 个普通文件全通，
+     唯独 `.github/workflows/*.yml` 两个在 `PUT /contents` 上 403。
+     这是 GitHub 对 workflow 文件的保护：通过 API 改 workflow 文件
+     要求 App 有 Actions（workflows）写权限，这个 App 目前没有。
+- **后果：Actions 没有触发。** 仓库里没有 workflow 文件，两个
+  workflow 不可能跑；“推完核实 Actions 已触发”这一步做不了，
+  不是触发失败，是根本没东西可触发。
+
+### 接下来要做的事（需要用户或父代理出手，我这边推不动）
+
+1. **二选一，把两个 workflow 文件推上去：**
+   - 办法 A：给 GitHub App 加 Actions（workflows）写权限（改安装
+     授权），然后由我重推 `windows.yml`、`android.yml`；
+   - 办法 B：用户或父代理用自己的凭证直接推（网页端上传，或
+     本地 `git clone` 后放进 `.github/workflows/` 再 `git push`——
+     用户自己的账号推 workflow 文件不受 App 的权限限制）。
+   两个文件内容在本地 `project/.github/workflows/`，已校验过
+   （YAML 通过、路径已修正，见上文 workflow 校验）。
+2. workflow 文件到位后，再到仓库 Actions 页确认 `Windows build`
+   与 `Android build` 都触发了；首次运行构建步骤会失败（源码还没推，
+   属预期），等源码第二段推上去才会跑绿。
+3. 仓库当前是**私有**，发版前必须改成 Public（GPL 合规），推源码前
+   提醒用户确认一次。
+4. 源码第二段仍按原计划：等 Windows、Android 两路各自在
+   `PROGRESS.md` 里报 ready-for-push，再按 `docs/REPO-SETUP.md`
+   第 3a / 3b 步推。源码推送优先走本地 `git push`（用户凭证），
+   不要走连接器 `push-files`——它在这个 App 上调不通 Git Data API，
+   且逐个文件推源码（几百上千个文件）不现实。
