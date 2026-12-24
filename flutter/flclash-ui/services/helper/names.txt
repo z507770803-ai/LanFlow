@@ -1,0 +1,5 @@
+HELPER_SERVICE_NAME=LanFlowHelperService
+HELPER_PORT_KEY=SYSTEM\CurrentControlSet\Services\LanFlowHelperService\Runtime
+HELPER_PORT_VALUE=Port
+HELPER_UNIT_PATH=/etc/systemd/system/lanflow-helper.service
+HELPER_SOCKET_PATH=/run/lanflow/helper.sock
