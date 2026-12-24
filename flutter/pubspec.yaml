@@ -1,0 +1,11 @@
+name: lanflow_core
+description: LanFlow 三核管理器与配置生成器（纯 Dart，不依赖 Flutter 界面）。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.4.0
+
+dev_dependencies:
+  test: ^1.25.0
+  yaml: ^3.1.4
