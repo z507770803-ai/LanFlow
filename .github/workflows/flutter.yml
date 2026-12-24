@@ -1,0 +1,183 @@
+# Flutter 端 CI：构建 LanFlow（FlClash 界面 fork，同一套代码出安卓 + Windows）
+#
+# 取代旧的 android.yml（原生 v2rayNG）与 windows.yml（.NET v2rayN）：
+# 那两个文件已改名成 android.yml.bak、windows.yml.bak 留在原地作废，
+# 不要再推它们。本文件是现在唯一的构建流程。
+#
+# 应用代码位置：flutter/flclash-ui/（克隆那路在往里面放 FlClash fork；
+# 代码还没落地时，下面的 guard 步骤会直接报错说明，不要绕过它）。
+#
+# 工具链版本（以本文件为准）：
+#   - Flutter：stable 通道（subosito/flutter-action，channel: stable）。
+#     通道会浮动，取到哪个版本以 CI 日志的 `flutter --version` 为准；
+#     fork 的 pubspec 要求 flutter >=3.50.0、Dart >=3.10.0
+#     （2026-12-24 落地版本 lan_flow 0.9.7+2026110401），本地 stable
+#     当前是 3.50.4，满足要求；如果以后 stable 升到不兼容的大版本，
+#     再把这里改成 flutter-version 钉死版本号（见 docs/CI-PROGRESS.md）。
+#   - 安卓 job：ubuntu-latest 自带 Android SDK；JDK 用 Temurin 17
+#     （Flutter 安卓构建的要求；不够再升 21）。Flutter 3.50.4 强制
+#     要求 Android SDK 36，job 里有一步显式装 platforms;android-36，
+#     runner 自带时这步直接跳过（已装），不自带时补装。
+#   - Windows job：windows-latest 自带 Visual Studio 2022（含 Desktop
+#     development with C++ 工作负载），flutter build windows 就用它。
+#     Flutter 的 Windows 构建必须在 Windows 主机上做，Linux 编不了，
+#     所以这个 job 必须跑在 windows-latest 上，不要改成 ubuntu。
+#
+# 产物（现在都是未签名的开发包）：
+#   - 安卓：debug APK（分 ABI，--split-per-abi）。release APK 的步骤
+#     已占位在下面，签名 Secrets（APP_KEYSTORE_*）还没配，先不跑，
+#     配好后把那一步的 `if: false` 拿掉（见 docs/BUILD.md 第四节）。
+#   - Windows：flutter build windows --release 的 runner/Release
+#     目录打包成的 zip（自包含，含 flutter_windows.dll 等运行时文件）。
+#     三个内核 exe（xray/sing-box/mihomo）不随源码编译：首次启动时
+#     由客户端从上游 Release 下载进 bin/，或从已装好的 v2rayN 的
+#     bin/ 目录复制（与旧 windows.yml 的做法一致）。
+name: Flutter build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'flutter/**'
+      - '.github/workflows/flutter.yml'
+      - 'scripts/check-no-secrets.sh'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'flutter/**'
+      - '.github/workflows/flutter.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_APP_DIR: 'flutter/flclash-ui'
+
+jobs:
+  build-android:
+    name: Android (debug APK)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check for secrets / user configs
+        run: bash scripts/check-no-secrets.sh
+
+      - name: Guard - Flutter app code must exist
+        run: |
+          if [ ! -f "$FLUTTER_APP_DIR/pubspec.yaml" ]; then
+            echo "::error::No Flutter app yet: $FLUTTER_APP_DIR/pubspec.yaml is missing. The FlClash fork has not landed in flutter/flclash-ui/ — this job cannot build until it does."
+            exit 1
+          fi
+
+      - name: Setup Java (Temurin 17)
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Ensure Android SDK 36 (required by Flutter 3.50.4)
+        run: |
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            --install "platforms;android-36"
+
+      - name: flutter doctor
+        run: flutter doctor -v
+        working-directory: ${{ env.FLUTTER_APP_DIR }}
+
+      - name: flutter pub get
+        run: flutter pub get
+        working-directory: ${{ env.FLUTTER_APP_DIR }}
+
+      - name: Build Android debug APK (split per ABI)
+        run: flutter build apk --debug --split-per-abi
+        working-directory: ${{ env.FLUTTER_APP_DIR }}
+
+      # Release APK 占位：签名 Secrets 还没配，先不跑。
+      # 配好 Secrets（APP_KEYSTORE_BASE64、APP_KEYSTORE_PASSWORD、
+      # APP_KEYSTORE_ALIAS、APP_KEY_PASSWORD，见 docs/BUILD.md 第四节）
+      # 并在 flutter/flclash-ui/android/ 放好 key.properties 后，
+      # 把下面这一步的 `if: false` 删掉。密钥文件本身绝不能提交进仓库。
+      - name: Build Android release APK (placeholder, disabled until signing is configured)
+        if: false
+        run: flutter build apk --release --split-per-abi
+        working-directory: ${{ env.FLUTTER_APP_DIR }}
+
+      - name: Upload Android debug APKs
+        uses: actions/upload-artifact@v7
+        if: ${{ success() }}
+        with:
+          name: LanFlow-flutter-android-debug
+          path: ${{ env.FLUTTER_APP_DIR }}/build/app/outputs/flutter-apk/app-*-debug.apk
+          retention-days: 30
+
+  build-windows:
+    name: Windows (exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check for secrets / user configs
+        shell: bash
+        run: bash scripts/check-no-secrets.sh
+
+      - name: Guard - Flutter app code must exist
+        shell: bash
+        run: |
+          if [ ! -f "$FLUTTER_APP_DIR/pubspec.yaml" ]; then
+            echo "::error::No Flutter app yet: $FLUTTER_APP_DIR/pubspec.yaml is missing. The FlClash fork has not landed in flutter/flclash-ui/ — this job cannot build until it does."
+            exit 1
+          fi
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Enable Windows desktop + flutter doctor
+        shell: bash
+        working-directory: ${{ env.FLUTTER_APP_DIR }}
+        run: |
+          flutter config --enable-windows-desktop
+          flutter doctor -v
+
+      - name: flutter pub get
+        shell: bash
+        run: flutter pub get
+        working-directory: ${{ env.FLUTTER_APP_DIR }}
+
+      - name: Build Windows release exe
+        shell: bash
+        run: flutter build windows --release
+        working-directory: ${{ env.FLUTTER_APP_DIR }}
+
+      - name: Zip Windows package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path flutter/flclash-ui/build/windows/x64/runner/Release/* `
+            -DestinationPath LanFlow-flutter-windows-x64.zip
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v7
+        with:
+          name: LanFlow-flutter-windows-x64
+          path: LanFlow-flutter-windows-x64.zip
+          retention-days: 30
