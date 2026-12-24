@@ -1,0 +1,3 @@
+-keep class com.lanflow.app.core.mobile.** { *; }
+-keep class com.lanflow.app.core.FrameReceiver { *; }
+-keep class com.lanflow.app.core.PlatformHost { *; }

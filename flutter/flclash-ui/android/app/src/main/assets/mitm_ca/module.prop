@@ -1,0 +1,6 @@
+id=lanflow_mitm_ca
+name=LanFlow MITM CA
+version=1
+versionCode=1
+author=LanFlow
+description=Adds LanFlow's MITM certificate to the system's trusted CAs.
